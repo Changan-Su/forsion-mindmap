@@ -1,3 +1,4 @@
+import { ActionMenu, action } from './ActionMenu'
 // The mindmap spatial canvas: renders a page's REAL blocks as cards laid out by their parent/pos
 // relationships (mmMap), with SVG edges. Each card hosts a real <BlockHost> — so content, editing,
 // the slash menu and `![[embeds]]` are the ordinary block stack, and stay consistent with the rest
@@ -33,7 +34,6 @@ import {
   useHostStore,
   BlockHost,
   BlockSurfaceContext,
-  useClampedMenu,
   marqueeHits,
   stripPageBasename,
   type BlockSurface,
@@ -318,8 +318,6 @@ export function MindmapCanvas() {
   const [selRel, setSelRel] = useState<number | null>(null)
   const [showOutline, setShowOutline] = useState(false)
   const clip = useRef<{ text: string; nodes: ClipNode[] } | null>(null)
-  const menuPos = useClampedMenu(menu?.x ?? -1, menu?.y ?? -1)
-  const canvasMenuPos = useClampedMenu(canvasMenu?.x ?? -1, canvasMenu?.y ?? -1)
   const selSet = useMemo(() => new Set(sel), [sel])
   const primary = sel.length ? sel[sel.length - 1] : null
 
@@ -1141,46 +1139,44 @@ export function MindmapCanvas() {
     return rows
   }, [mmMap, order, blocks, visible])
 
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
+  const selected = menu && !sel.includes(menu.id) ? [menu.id] : sel
   const nodeMenu = menu && blocks[menu.id] && (
-    <div ref={menuPos.ref} className="ctx-menu mmv-menu" style={menuPos.style} onClick={(e) => e.stopPropagation()}>
-      <button onClick={() => { closeMenus(); addChild(menu.id) }}>＋ 子节点 <span className="mmv-kbd">Tab</span></button>
-      <button onClick={() => { closeMenus(); mmMap[menu.id]?.p ? addSibling(menu.id) : addChild(menu.id) }}>
-        ⤵ 同级节点 <span className="mmv-kbd">Enter</span>
-      </button>
-      <button onClick={() => { closeMenus(); beginEdit(menu.id) }}>✎ 编辑 <span className="mmv-kbd">空格</span></button>
-      <button onClick={() => { closeMenus(); indent(menu.id) }}>→ 降级(挂到上一个兄弟)</button>
-      <button onClick={() => { closeMenus(); outdent(menu.id) }}>← 升级 <span className="mmv-kbd">⇧Tab</span></button>
-      {!!childrenOf(mmMap, menu.id, order).length && (
-        <button onClick={() => { closeMenus(); toggleCollapse([menu.id]) }}>
-          {mmMap[menu.id]?.c ? '⌄ 展开子级' : '› 折叠子级'}
-        </button>
-      )}
-      <button onClick={() => { const id = menu.id; closeMenus(); setRelFrom(id) }}>🔗 关系线连到…</button>
-      <button onClick={() => { closeMenus(); toggleFlag([menu.id], 'bd') }}>{mmMap[menu.id]?.bd ? '▢ 去掉边界' : '▢ 加边界'}</button>
-      {!!mmMap[menu.id]?.p && (
-        <button onClick={() => { closeMenus(); toggleFlag([menu.id], 'sm') }}>
-          {mmMap[menu.id]?.sm ? '} 取消概要' : '} 设为概要'}
-        </button>
-      )}
-      <button onClick={() => { closeMenus(); copy(sel.includes(menu.id) ? sel : [menu.id]) }}>⎘ 复制 <span className="mmv-kbd">⌘C</span></button>
-      <button onClick={() => { const id = menu.id; closeMenus(); void paste(id) }}>⎗ 粘贴到此 <span className="mmv-kbd">⌘V</span></button>
-      <button onClick={() => { closeMenus(); void removeKeepChildren(menu.id) }}>✕ 删除本节点(保留子级)</button>
-      <button className="danger" onClick={() => { const ids = sel.includes(menu.id) ? sel : [menu.id]; closeMenus(); void removeSubtrees(ids) }}>✕ 删除子树</button>
-    </div>
+    <ActionMenu store={store} close={closeMenus} at={menu} rows={[
+      action('子节点', 'Add child', () => addChild(menu.id), 'Tab'),
+      action('同级节点', 'Add sibling', () => mmMap[menu.id]?.p ? addSibling(menu.id) : addChild(menu.id), 'Enter'),
+      action('编辑', 'Edit', () => beginEdit(menu.id), 'Space'),
+      action('降级(挂到上一个兄弟)', 'Indent under previous sibling', () => indent(menu.id)),
+      action('升级', 'Outdent', () => outdent(menu.id), '⇧Tab'),
+      ...(childrenOf(mmMap, menu.id, order).length ? [mmMap[menu.id]?.c
+        ? action('展开子级', 'Expand children', () => toggleCollapse([menu.id]))
+        : action('折叠子级', 'Collapse children', () => toggleCollapse([menu.id]))] : []),
+      action('关系线连到…', 'Connect to…', () => setRelFrom(menu.id)),
+      mmMap[menu.id]?.bd
+        ? action('去掉边界', 'Remove boundary', () => toggleFlag([menu.id], 'bd'))
+        : action('加边界', 'Add boundary', () => toggleFlag([menu.id], 'bd')),
+      ...(mmMap[menu.id]?.p ? [mmMap[menu.id]?.sm
+        ? action('取消概要', 'Remove summary', () => toggleFlag([menu.id], 'sm'))
+        : action('设为概要', 'Set as summary', () => toggleFlag([menu.id], 'sm'))] : []),
+      action('复制', 'Copy', () => copy(selected), mod + 'C'),
+      action('粘贴到此', 'Paste here', () => void paste(menu.id), mod + 'V'),
+      action('删除本节点(保留子级)', 'Delete node and keep children', () => void removeKeepChildren(menu.id), undefined, true),
+      action('删除子树', 'Delete subtree', () => void removeSubtrees(selected), undefined, true),
+    ]} />
   )
-
   const blankMenu = canvasMenu && (
-    <div ref={canvasMenuPos.ref} className="ctx-menu mmv-menu" style={canvasMenuPos.style} onClick={(e) => e.stopPropagation()}>
-      <button onClick={() => { closeMenus(); addRoot() }}>＋ 新建中心节点</button>
-      <button onClick={() => { closeMenus(); setSel(visible); focusCanvas() }}>▣ 全选 <span className="mmv-kbd">⌘A</span></button>
-      <button onClick={() => { closeMenus(); setAllCollapsed(true) }}>› 全部折叠</button>
-      <button onClick={() => { closeMenus(); setAllCollapsed(false) }}>⌄ 全部展开</button>
-      <button onClick={() => { closeMenus(); fitView() }}>⤢ 适应全图</button>
-      <button onClick={() => { closeMenus(); setShowOutline((v) => !v) }}>☰ {showOutline ? '隐藏大纲' : '显示大纲'}</button>
-      <button onClick={() => { closeMenus(); void paste(null) }}>⎗ 粘贴为新中心 <span className="mmv-kbd">⌘V</span></button>
-      <button onClick={() => { closeMenus(); exportOutline() }}>↧ 导出 Markdown 大纲</button>
-      <button onClick={() => { closeMenus(); exportOpml() }}>↧ 导出 OPML(XMind 可读)</button>
-    </div>
+    <ActionMenu store={store} close={closeMenus} at={canvasMenu} rows={[
+      action('新建中心节点', 'New central node', addRoot),
+      action('全选', 'Select all', () => { setSel(visible); focusCanvas() }, mod + 'A'),
+      action('全部折叠', 'Collapse all', () => setAllCollapsed(true)),
+      action('全部展开', 'Expand all', () => setAllCollapsed(false)),
+      action('适应全图', 'Fit to view', fitView),
+      showOutline ? action('隐藏大纲', 'Hide outline', () => setShowOutline(false))
+        : action('显示大纲', 'Show outline', () => setShowOutline(true)),
+      action('粘贴为新中心', 'Paste as new central node', () => void paste(null), mod + 'V'),
+      action('导出 Markdown 大纲', 'Export Markdown outline', exportOutline),
+      action('导出 OPML(XMind 可读)', 'Export OPML for XMind', exportOpml),
+    ]} />
   )
 
   if (manifest && !order.length) {
