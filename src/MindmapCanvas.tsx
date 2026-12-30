@@ -1302,6 +1302,7 @@ export function MindmapCanvas() {
           onSelect={(id, additive) => select(id, additive)}
           onEdit={beginEdit}
           onToggle={(id) => toggleCollapse([id])}
+           onFocusCanvas={focusCanvas}
           onClose={() => setShowOutline(false)}
         />
       )}
@@ -1393,7 +1394,6 @@ function NodeCard({
       className="mmv-node"
       role="group"
       aria-label={`节点：${label || '空节点'}`}
-      aria-selected={selected}
       tabIndex={-1}
       data-id={id}
       data-dragging={dragging || undefined}

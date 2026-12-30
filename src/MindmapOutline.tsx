@@ -17,6 +17,7 @@ export function MindmapOutline({
   onSelect,
   onEdit,
   onToggle,
+  onFocusCanvas,
   onClose,
 }: {
   rows: OutlineRow[]
@@ -24,6 +25,7 @@ export function MindmapOutline({
   onSelect: (id: string, additive: boolean) => void
   onEdit: (id: string) => void
   onToggle: (id: string) => void
+  onFocusCanvas: () => void
   onClose: () => void
 }) {
   return (
@@ -32,12 +34,12 @@ export function MindmapOutline({
         <span>大纲</span>
         <button type="button" aria-label="关闭大纲" title="关闭大纲" onClick={onClose}>✕</button>
       </div>
-      <div className="mmv-outline-body">
+      <div className="mmv-outline-body" role="listbox" aria-label="思维导图节点">
         {rows.map((r) => (
           <div
             key={r.id}
             className="mmv-outline-row"
-            role="button"
+            role="option"
             tabIndex={0}
             aria-label={`节点：${r.label || '空节点'}`}
             aria-selected={selected.has(r.id)}
@@ -60,6 +62,7 @@ export function MindmapOutline({
                 onClick={(e) => {
                   e.stopPropagation()
                   onToggle(r.id)
+                  onFocusCanvas()
                 }}
               >
                 {r.collapsed ? '›' : '⌄'}
