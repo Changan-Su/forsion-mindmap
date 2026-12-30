@@ -27,25 +27,36 @@ export function MindmapOutline({
   onClose: () => void
 }) {
   return (
-    <div className="mmv-outline" onPointerDown={(e) => e.stopPropagation()}>
+    <div className="mmv-outline" role="region" aria-label="思维导图大纲" onPointerDown={(e) => e.stopPropagation()}>
       <div className="mmv-outline-head">
         <span>大纲</span>
-        <button title="关闭大纲" onClick={onClose}>✕</button>
+        <button type="button" aria-label="关闭大纲" title="关闭大纲" onClick={onClose}>✕</button>
       </div>
       <div className="mmv-outline-body">
         {rows.map((r) => (
           <div
             key={r.id}
             className="mmv-outline-row"
+            role="button"
+            tabIndex={0}
+            aria-label={`节点：${r.label || '空节点'}`}
+            aria-selected={selected.has(r.id)}
             data-selected={selected.has(r.id) || undefined}
             style={{ paddingLeft: 6 + r.depth * 14 }}
             onClick={(e) => onSelect(r.id, e.metaKey || e.ctrlKey || e.shiftKey)}
             onDoubleClick={() => onEdit(r.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); onEdit(r.id) }
+              if (e.key === ' ') { e.preventDefault(); onSelect(r.id, e.metaKey || e.ctrlKey || e.shiftKey) }
+            }}
             title={r.label}
           >
             {r.kids > 0 ? (
               <button
+                type="button"
                 className="mmv-outline-caret"
+                aria-label={r.collapsed ? '展开子级' : '折叠子级'}
+                aria-expanded={!r.collapsed}
                 onClick={(e) => {
                   e.stopPropagation()
                   onToggle(r.id)

@@ -21,6 +21,9 @@
 .mmv-root:focus-visible {
   outline: none;
 }
+.mmv-root:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
 
 /* 文件名(= 这张图的标题)。 */
 .mmv-title {
@@ -471,6 +474,16 @@
   }
   50% {
     opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mmv-node-actions,
+  .mmv-skel i {
+    transition: none;
+    animation: none;
+  }
+  .mmv-skel i {
+    opacity: 0.7;
   }
 }
 .mmv-empty-btn {

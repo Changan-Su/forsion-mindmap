@@ -57,6 +57,11 @@ t('manifest / package.json 版本一致', () => A.equal(manifest.version, pkg.ve
 t('声明了 minAppVersion(块表面 seam 是 2.7.0 才有的)', () => {
   A.ok(manifest.minAppVersion, '缺 minAppVersion —— 老宿主装上会是一片空白')
 })
+t('画布控件有无障碍语义和 reduced-motion 保护', () => {
+  for (const needle of ['aria-label', 'aria-live', 'prefers-reduced-motion']) {
+    A.ok(main.includes(needle), `产物缺 ${needle}`)
+  }
+})
 
 // ── 2. 捆绑包形状 ────────────────────────────────────────────────────────────────
 const skillPath = new URL('./skills/mindmap-format/SKILL.md', import.meta.url)

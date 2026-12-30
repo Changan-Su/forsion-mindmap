@@ -1181,8 +1181,8 @@ export function MindmapCanvas() {
 
   if (manifest && !order.length) {
     return (
-      <div className="mmv-root mmv-empty">
-        <button className="mmv-empty-btn" onClick={addRoot}>＋ 新建中心</button>
+      <div className="mmv-root mmv-empty" role="region" aria-label="思维导图画布">
+        <button type="button" className="mmv-empty-btn" aria-label="新建中心节点" onClick={addRoot}>＋ 新建中心</button>
         <div className="mmv-empty-hint">思维导图的每个节点都是一个真正的 Amadeus 块 —— 可写富文本、插入 ![[嵌入]]、图片、数据库。</div>
       </div>
     )
@@ -1192,6 +1192,10 @@ export function MindmapCanvas() {
     <div
       ref={rootRef}
       className="mmv-root"
+      role="region"
+      aria-label={title ? `思维导图：${title}` : '思维导图画布'}
+      aria-describedby="mmv-hint"
+      aria-keyshortcuts="Tab Shift+Tab Enter Space F2 Delete ArrowUp ArrowDown ArrowLeft ArrowRight"
       data-status={status}
       data-rel-mode={relFrom ? '' : undefined}
       tabIndex={0}
@@ -1254,6 +1258,7 @@ export function MindmapCanvas() {
                 <NodeCard
                   key={id}
                   id={id}
+                   label={nodeLabel(blocks[id]?.content ?? '')}
                   x={p.x}
                   y={p.y}
                   dragging={drag?.id === id}
@@ -1301,14 +1306,14 @@ export function MindmapCanvas() {
         />
       )}
       <div className="mmv-zoom">
-        <button onClick={() => zoomAbout(1 / 1.25, (rootRef.current?.clientWidth ?? 0) / 2, (rootRef.current?.clientHeight ?? 0) / 2)} title="缩小">−</button>
-        <button className="mmv-pct" onClick={() => { setZoom(1); setPan({ x: PAD, y: PAD }) }} title="重置 100%">{Math.round(zoom * 100)}%</button>
-        <button onClick={() => zoomAbout(1.25, (rootRef.current?.clientWidth ?? 0) / 2, (rootRef.current?.clientHeight ?? 0) / 2)} title="放大">＋</button>
+        <button type="button" aria-label="缩小" onClick={() => zoomAbout(1 / 1.25, (rootRef.current?.clientWidth ?? 0) / 2, (rootRef.current?.clientHeight ?? 0) / 2)} title="缩小">−</button>
+        <button type="button" className="mmv-pct" aria-label="重置缩放到 100%" onClick={() => { setZoom(1); setPan({ x: PAD, y: PAD }) }} title="重置 100%">{Math.round(zoom * 100)}%</button>
+        <button type="button" aria-label="放大" onClick={() => zoomAbout(1.25, (rootRef.current?.clientWidth ?? 0) / 2, (rootRef.current?.clientHeight ?? 0) / 2)} title="放大">＋</button>
         <span className="mmv-sep" />
-        <button onClick={fitView} title="适应全图">⤢</button>
-        <button className="mmv-outline-btn" data-on={showOutline || undefined} onClick={() => setShowOutline((v) => !v)} title="大纲(与画布同步)">☰</button>
+        <button type="button" aria-label="适应全图" onClick={fitView} title="适应全图">⤢</button>
+        <button type="button" className="mmv-outline-btn" aria-label={showOutline ? '隐藏大纲' : '显示大纲'} data-on={showOutline || undefined} onClick={() => setShowOutline((v) => !v)} title="大纲(与画布同步)">☰</button>
       </div>
-      <div className="mmv-hint">
+      <div id="mmv-hint" className="mmv-hint" role="status" aria-live="polite" aria-atomic="true">
         {relFrom
           ? '点击目标节点建立关系线 · Esc 取消'
           : editing
@@ -1327,6 +1332,7 @@ export function MindmapCanvas() {
 
 function NodeCard({
   id,
+  label,
   x,
   y,
   dragging,
@@ -1349,6 +1355,7 @@ function NodeCard({
   onDelete,
 }: {
   id: string
+  label: string
   x: number
   y: number
   dragging: boolean
@@ -1384,6 +1391,10 @@ function NodeCard({
     <div
       ref={ref}
       className="mmv-node"
+      role="group"
+      aria-label={`节点：${label || '空节点'}`}
+      aria-selected={selected}
+      tabIndex={-1}
       data-id={id}
       data-dragging={dragging || undefined}
       data-selected={selected || undefined}
@@ -1411,7 +1422,10 @@ function NodeCard({
         <span className="mmv-grip" title="拖动:中部=改父级,上/下缘=调兄弟顺序">⠿</span>
         {childCount > 0 && (
           <button
+            type="button"
             className="mmv-collapse"
+            aria-label={collapsed ? '展开子级' : '折叠子级'}
+            aria-expanded={!collapsed}
             title={collapsed ? '展开子级' : '折叠子级'}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => onToggleCollapse(id)}
@@ -1421,7 +1435,9 @@ function NodeCard({
         )}
         {hiddenCount > 0 && (
           <button
+            type="button"
             className="mmv-folded"
+            aria-label={`展开 ${hiddenCount} 个后代`}
             title={`展开 ${hiddenCount} 个后代`}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => onToggleCollapse(id)}
@@ -1431,9 +1447,9 @@ function NodeCard({
         )}
         {summary && <span className="mmv-tag" title="概要节点:汇总同层其它子级">概要</span>}
         <span className="mmv-node-actions" onPointerDown={(e) => e.stopPropagation()}>
-          <button title="加子级 (Tab)" onClick={() => onAddChild(id)}>＋</button>
-          <button title="加同级 (Enter)" onClick={() => onAddSibling(id)}>⤵</button>
-          <button title="删除(含子级)" onClick={() => onDelete(id)}>🗑</button>
+          <button type="button" aria-label="添加子级" title="加子级 (Tab)" onClick={() => onAddChild(id)}>＋</button>
+          <button type="button" aria-label="添加同级节点" title="加同级 (Enter)" onClick={() => onAddSibling(id)}>⤵</button>
+          <button type="button" aria-label="删除节点及其子级" title="删除(含子级)" onClick={() => onDelete(id)}>🗑</button>
         </span>
       </div>
       <div className="mmv-node-body">
