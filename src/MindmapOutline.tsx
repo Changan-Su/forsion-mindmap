@@ -2,7 +2,7 @@
 // 这里只做导航与结构:点=选中(画布同步高亮)、双击=跳到画布里编辑、折叠开关共用同一个 `c` 位、
 // 选中后 Tab/Enter/Delete 等键仍由画布的键盘层处理(焦点点完就还给画布根)。
 // 文字编辑不在大纲里做:节点正文是完整的 Amadeus 块(可含嵌入/图片/数据库),塞进一行输入框只会失真。
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 export interface OutlineRow {
   id: string
@@ -14,6 +14,12 @@ export interface OutlineRow {
 }
 
 export type OutlineKeyEvent = Pick<KeyboardEvent<HTMLDivElement>, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'preventDefault' | 'stopPropagation'>
+
+/** Keep the roving tab stop valid when the outline shrinks or its rows are rebuilt. */
+export function clampOutlineActiveIndex(activeIndex: number, rowCount: number): number {
+  if (rowCount <= 0) return -1
+  return Math.max(0, Math.min(activeIndex, rowCount - 1))
+}
 
 export function handleOutlineKeyDown({
   event,
@@ -73,9 +79,23 @@ export function MindmapOutline({
 }) {
   const [activeIndex, setActiveIndex] = useState(0)
   const rowRefs = useRef<Array<HTMLDivElement | null>>([])
+  const safeActiveIndex = clampOutlineActiveIndex(activeIndex, rows.length)
+
+  useEffect(() => {
+    if (!rows.length) {
+      if (activeIndex !== 0) setActiveIndex(0)
+      rowRefs.current = []
+      return
+    }
+    if (safeActiveIndex !== activeIndex) {
+      setActiveIndex(safeActiveIndex)
+      requestAnimationFrame(() => rowRefs.current[safeActiveIndex]?.focus())
+    }
+  }, [activeIndex, rows.length, safeActiveIndex])
 
   const focusRow = (index: number) => {
-    const next = Math.max(0, Math.min(rows.length - 1, index))
+    const next = clampOutlineActiveIndex(index, rows.length)
+    if (next < 0) return
     setActiveIndex(next)
     // Keep the roving tabindex update and the focus move in the same frame so
     // keyboard users never land on a stale treeitem after the list rerenders.
@@ -95,7 +115,7 @@ export function MindmapOutline({
             ref={(el) => { rowRefs.current[index] = el }}
             className="mmv-outline-row"
             role="treeitem"
-            tabIndex={index === activeIndex ? 0 : -1}
+            tabIndex={index === safeActiveIndex ? 0 : -1}
             aria-label={`节点：${r.label || '空节点'}${r.kids > 0 ? `（${r.collapsed ? '已折叠' : '已展开'}）` : ''}`}
             aria-selected={selected.has(r.id)}
             aria-expanded={r.kids > 0 ? !r.collapsed : undefined}

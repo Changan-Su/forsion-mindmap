@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { handleOutlineKeyDown, MindmapOutline, type OutlineKeyEvent, type OutlineRow } from '../src/MindmapOutline'
+import { clampOutlineActiveIndex, handleOutlineKeyDown, MindmapOutline, type OutlineKeyEvent, type OutlineRow } from '../src/MindmapOutline'
 
 const canvas = readFileSync(new URL('../src/MindmapCanvas.tsx', import.meta.url), 'utf8')
 const rows: OutlineRow[] = [
@@ -83,6 +83,14 @@ describe('mindmap accessibility semantics', () => {
     expect(onToggle).toHaveBeenCalledWith('root')
     expect(onFocusCanvas).toHaveBeenCalledOnce()
     expect(right.stopPropagation).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the roving tab stop valid when rows are deleted or rebuilt', () => {
+    expect(clampOutlineActiveIndex(2, 3)).toBe(2)
+    expect(clampOutlineActiveIndex(2, 2)).toBe(1)
+    expect(clampOutlineActiveIndex(99, 1)).toBe(0)
+    expect(clampOutlineActiveIndex(-1, 2)).toBe(0)
+    expect(clampOutlineActiveIndex(0, 0)).toBe(-1)
   })
 
   it('does not expose aria-selected on a presentational node card group', () => {
