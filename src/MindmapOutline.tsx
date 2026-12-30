@@ -83,36 +83,52 @@ export function MindmapOutline({
   onClose: () => void
 }) {
   const [activeIndex, setActiveIndex] = useState(0)
+  const activeIndexRef = useRef(activeIndex)
   const rowRefs = useRef<Array<HTMLDivElement | null>>([])
   const safeActiveIndex = clampOutlineActiveIndex(activeIndex, rows.length)
   const rowIdentity = outlineRowIdentity(rows)
   const previousRowIdentity = useRef(rowIdentity)
+  const rowIdentityRef = useRef(rowIdentity)
+  rowIdentityRef.current = rowIdentity
+
+  const updateActiveIndex = (next: number) => {
+    activeIndexRef.current = next
+    setActiveIndex(next)
+  }
+
+  const scheduleFocus = (index: number, identity?: string) => {
+    requestAnimationFrame(() => {
+      if (activeIndexRef.current !== index) return
+      if (identity !== undefined && rowIdentityRef.current !== identity) return
+      rowRefs.current[index]?.focus()
+    })
+  }
 
   useEffect(() => {
     const identityChanged = previousRowIdentity.current !== rowIdentity
     previousRowIdentity.current = rowIdentity
     if (!rows.length) {
-      if (activeIndex !== 0) setActiveIndex(0)
+      if (activeIndex !== 0) updateActiveIndex(0)
       rowRefs.current = []
       return
     }
     if (safeActiveIndex !== activeIndex) {
-      setActiveIndex(safeActiveIndex)
-      requestAnimationFrame(() => rowRefs.current[safeActiveIndex]?.focus())
+      updateActiveIndex(safeActiveIndex)
+      scheduleFocus(safeActiveIndex)
     } else if (identityChanged) {
       // React may unmount the previously focused treeitem when ids change while
       // the row count stays constant. Restore focus to the new roving tab stop.
-      requestAnimationFrame(() => rowRefs.current[safeActiveIndex]?.focus())
+      scheduleFocus(safeActiveIndex, rowIdentity)
     }
   }, [activeIndex, rowIdentity, rows.length, safeActiveIndex])
 
   const focusRow = (index: number) => {
     const next = clampOutlineActiveIndex(index, rows.length)
     if (next < 0) return
-    setActiveIndex(next)
+    updateActiveIndex(next)
     // Keep the roving tabindex update and the focus move in the same frame so
     // keyboard users never land on a stale treeitem after the list rerenders.
-    requestAnimationFrame(() => rowRefs.current[next]?.focus())
+    scheduleFocus(next)
   }
 
   return (
@@ -128,6 +144,7 @@ export function MindmapOutline({
             ref={(el) => { rowRefs.current[index] = el }}
             className="mmv-outline-row"
             role="treeitem"
+            data-row-id={r.id}
             tabIndex={index === safeActiveIndex ? 0 : -1}
             aria-label={`节点：${r.label || '空节点'}${r.kids > 0 ? `（${r.collapsed ? '已折叠' : '已展开'}）` : ''}`}
             aria-selected={selected.has(r.id)}
@@ -135,7 +152,7 @@ export function MindmapOutline({
             aria-level={r.depth + 1}
             data-selected={selected.has(r.id) || undefined}
             style={{ paddingLeft: 6 + r.depth * 14 }}
-            onFocus={() => setActiveIndex(index)}
+            onFocus={() => updateActiveIndex(index)}
             onClick={(e) => {
               const target = e.target as HTMLElement
               if (r.kids > 0 && target.closest('.mmv-outline-caret')) {
