@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { clampOutlineActiveIndex, handleOutlineKeyDown, MindmapOutline, type OutlineKeyEvent, type OutlineRow } from '../src/MindmapOutline'
+import { clampOutlineActiveIndex, handleOutlineKeyDown, MindmapOutline, outlineRowIdentity, type OutlineKeyEvent, type OutlineRow } from '../src/MindmapOutline'
 
 const canvas = readFileSync(new URL('../src/MindmapCanvas.tsx', import.meta.url), 'utf8')
 const rows: OutlineRow[] = [
@@ -91,6 +91,13 @@ describe('mindmap accessibility semantics', () => {
     expect(clampOutlineActiveIndex(99, 1)).toBe(0)
     expect(clampOutlineActiveIndex(-1, 2)).toBe(0)
     expect(clampOutlineActiveIndex(0, 0)).toBe(-1)
+  })
+
+  it('detects same-length row rebuilds so the new treeitem can reclaim focus', () => {
+    const before = outlineRowIdentity([{ id: 'old-a' }, { id: 'old-b' }])
+    const after = outlineRowIdentity([{ id: 'new-a' }, { id: 'new-b' }])
+    expect(outlineRowIdentity([{ id: 'old-a' }, { id: 'old-b' }])).toBe(before)
+    expect(after).not.toBe(before)
   })
 
   it('does not expose aria-selected on a presentational node card group', () => {

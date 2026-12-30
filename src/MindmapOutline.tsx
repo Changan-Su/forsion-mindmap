@@ -21,6 +21,11 @@ export function clampOutlineActiveIndex(activeIndex: number, rowCount: number): 
   return Math.max(0, Math.min(activeIndex, rowCount - 1))
 }
 
+/** Stable row identity used to detect same-length outline rebuilds. */
+export function outlineRowIdentity(rows: readonly Pick<OutlineRow, 'id'>[]): string {
+  return JSON.stringify(rows.map((row) => row.id))
+}
+
 export function handleOutlineKeyDown({
   event,
   row,
@@ -80,8 +85,12 @@ export function MindmapOutline({
   const [activeIndex, setActiveIndex] = useState(0)
   const rowRefs = useRef<Array<HTMLDivElement | null>>([])
   const safeActiveIndex = clampOutlineActiveIndex(activeIndex, rows.length)
+  const rowIdentity = outlineRowIdentity(rows)
+  const previousRowIdentity = useRef(rowIdentity)
 
   useEffect(() => {
+    const identityChanged = previousRowIdentity.current !== rowIdentity
+    previousRowIdentity.current = rowIdentity
     if (!rows.length) {
       if (activeIndex !== 0) setActiveIndex(0)
       rowRefs.current = []
@@ -90,8 +99,12 @@ export function MindmapOutline({
     if (safeActiveIndex !== activeIndex) {
       setActiveIndex(safeActiveIndex)
       requestAnimationFrame(() => rowRefs.current[safeActiveIndex]?.focus())
+    } else if (identityChanged) {
+      // React may unmount the previously focused treeitem when ids change while
+      // the row count stays constant. Restore focus to the new roving tab stop.
+      requestAnimationFrame(() => rowRefs.current[safeActiveIndex]?.focus())
     }
-  }, [activeIndex, rows.length, safeActiveIndex])
+  }, [activeIndex, rowIdentity, rows.length, safeActiveIndex])
 
   const focusRow = (index: number) => {
     const next = clampOutlineActiveIndex(index, rows.length)
