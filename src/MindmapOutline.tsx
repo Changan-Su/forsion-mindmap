@@ -2,6 +2,8 @@
 // 这里只做导航与结构:点=选中(画布同步高亮)、双击=跳到画布里编辑、折叠开关共用同一个 `c` 位、
 // 选中后 Tab/Enter/Delete 等键仍由画布的键盘层处理(焦点点完就还给画布根)。
 // 文字编辑不在大纲里做:节点正文是完整的 Amadeus 块(可含嵌入/图片/数据库),塞进一行输入框只会失真。
+import { useRef, useState, type KeyboardEvent } from 'react'
+
 export interface OutlineRow {
   id: string
   depth: number
@@ -9,6 +11,47 @@ export interface OutlineRow {
   kids: number
   collapsed: boolean
   kind: 'node' | 'summary'
+}
+
+export type OutlineKeyEvent = Pick<KeyboardEvent<HTMLDivElement>, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'preventDefault' | 'stopPropagation'>
+
+export function handleOutlineKeyDown({
+  event,
+  row,
+  index,
+  rowCount,
+  onSelect,
+  onEdit,
+  onToggle,
+  onFocusCanvas,
+  focusRow,
+}: {
+  event: OutlineKeyEvent
+  row: OutlineRow
+  index: number
+  rowCount: number
+  onSelect: (id: string, additive: boolean) => void
+  onEdit: (id: string) => void
+  onToggle: (id: string) => void
+  onFocusCanvas: () => void
+  focusRow: (index: number) => void
+}) {
+  if (event.key === 'Enter') { event.preventDefault(); onEdit(row.id); return }
+  if (event.key === ' ') { event.preventDefault(); onSelect(row.id, event.metaKey || event.ctrlKey || event.shiftKey); return }
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    event.preventDefault()
+    focusRow(Math.max(0, Math.min(rowCount - 1, index + (event.key === 'ArrowUp' ? -1 : 1))))
+    return
+  }
+  if (row.kids > 0 && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const shouldToggle = event.key === 'ArrowLeft' ? !row.collapsed : row.collapsed
+    if (shouldToggle) {
+      event.preventDefault()
+      event.stopPropagation()
+      onToggle(row.id)
+      onFocusCanvas()
+    }
+  }
 }
 
 export function MindmapOutline({
@@ -28,25 +71,38 @@ export function MindmapOutline({
   onFocusCanvas: () => void
   onClose: () => void
 }) {
+  const [activeIndex, setActiveIndex] = useState(0)
+  const rowRefs = useRef<Array<HTMLDivElement | null>>([])
+
+  const focusRow = (index: number) => {
+    const next = Math.max(0, Math.min(rows.length - 1, index))
+    setActiveIndex(next)
+    // Keep the roving tabindex update and the focus move in the same frame so
+    // keyboard users never land on a stale treeitem after the list rerenders.
+    requestAnimationFrame(() => rowRefs.current[next]?.focus())
+  }
+
   return (
     <div className="mmv-outline" role="region" aria-label="思维导图大纲" onPointerDown={(e) => e.stopPropagation()}>
       <div className="mmv-outline-head">
         <span>大纲</span>
         <button type="button" aria-label="关闭大纲" title="关闭大纲" onClick={onClose}>✕</button>
       </div>
-      <div className="mmv-outline-body" role="tree" aria-label="思维导图节点">
-        {rows.map((r) => (
+      <div className="mmv-outline-body" role="tree" aria-label="思维导图节点" aria-multiselectable="true">
+        {rows.map((r, index) => (
           <div
             key={r.id}
+            ref={(el) => { rowRefs.current[index] = el }}
             className="mmv-outline-row"
             role="treeitem"
-            tabIndex={0}
+            tabIndex={index === activeIndex ? 0 : -1}
             aria-label={`节点：${r.label || '空节点'}${r.kids > 0 ? `（${r.collapsed ? '已折叠' : '已展开'}）` : ''}`}
             aria-selected={selected.has(r.id)}
             aria-expanded={r.kids > 0 ? !r.collapsed : undefined}
             aria-level={r.depth + 1}
             data-selected={selected.has(r.id) || undefined}
             style={{ paddingLeft: 6 + r.depth * 14 }}
+            onFocus={() => setActiveIndex(index)}
             onClick={(e) => {
               const target = e.target as HTMLElement
               if (r.kids > 0 && target.closest('.mmv-outline-caret')) {
@@ -57,19 +113,7 @@ export function MindmapOutline({
               onSelect(r.id, e.metaKey || e.ctrlKey || e.shiftKey)
             }}
             onDoubleClick={() => onEdit(r.id)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); onEdit(r.id) }
-              if (e.key === ' ') { e.preventDefault(); onSelect(r.id, e.metaKey || e.ctrlKey || e.shiftKey) }
-              if (r.kids > 0 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-                const shouldToggle = e.key === 'ArrowLeft' ? !r.collapsed : r.collapsed
-                if (shouldToggle) {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  onToggle(r.id)
-                  onFocusCanvas()
-                }
-              }
-            }}
+            onKeyDown={(event) => handleOutlineKeyDown({ event, row: r, index, rowCount: rows.length, onSelect, onEdit, onToggle, onFocusCanvas, focusRow })}
             title={r.label}
           >
             {r.kids > 0 ? (

@@ -1,26 +1,88 @@
-// The plugin keeps this source-level contract test next to the TypeScript suite.
-// The repository intentionally does not depend on @types/node, while Vitest runs
-// in Node. Keep the import runtime-only and use Vitest's typed assertions below.
+// The outline is rendered with React's server renderer here so the assertions
+// exercise the component output. Event tests call the same handler used by the
+// rendered treeitems, which keeps keyboard and focus behavior executable without
+// adding a browser DOM dependency to the plugin's small test package.
 // @ts-expect-error Vitest's Node runtime provides this module without Node typings.
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { handleOutlineKeyDown, MindmapOutline, type OutlineKeyEvent, type OutlineRow } from '../src/MindmapOutline'
 
-const outline = readFileSync(new URL('../src/MindmapOutline.tsx', import.meta.url), 'utf8')
 const canvas = readFileSync(new URL('../src/MindmapCanvas.tsx', import.meta.url), 'utf8')
+const rows: OutlineRow[] = [
+  { id: 'root', depth: 0, label: 'Root', kids: 1, collapsed: false, kind: 'node' },
+  { id: 'child', depth: 1, label: 'Child', kids: 0, collapsed: false, kind: 'node' },
+]
+
+function renderOutline() {
+  return renderToStaticMarkup(createElement(MindmapOutline, {
+    rows,
+    selected: new Set(['root']),
+    onSelect: vi.fn(),
+    onEdit: vi.fn(),
+    onToggle: vi.fn(),
+    onFocusCanvas: vi.fn(),
+    onClose: vi.fn(),
+  }))
+}
+
+function keyEvent(key: string): OutlineKeyEvent {
+  return {
+    key,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    preventDefault: vi.fn(),
+    stopPropagation: vi.fn(),
+  }
+}
 
 describe('mindmap accessibility semantics', () => {
-  it('uses treeitems without nested interactive caret controls', () => {
-    expect(outline).toMatch(/className="mmv-outline-body" role="tree"/)
-    expect(outline).toMatch(/className="mmv-outline-row"\s+role="treeitem"/)
-    expect(outline).toMatch(/aria-expanded=\{r\.kids > 0 \? !r\.collapsed : undefined\}/)
-    expect(outline).toMatch(/className="mmv-outline-caret"\s+aria-hidden="true"/)
-    expect(outline).not.toMatch(/className="mmv-outline-caret"[\s\S]*?<button/)
-    expect(outline).toMatch(/target\.closest\('\.mmv-outline-caret'\)[\s\S]*?onFocusCanvas\(\)/)
+  it('renders a multiselectable tree with one roving tab stop', () => {
+    const html = renderOutline()
+    expect(html).toContain('role="tree"')
+    expect(html).toContain('aria-multiselectable="true"')
+    expect((html.match(/role="treeitem"/g) ?? []).length).toBe(2)
+    expect((html.match(/tabindex="0"/g) ?? []).length).toBe(1)
+    expect((html.match(/tabindex="-1"/g) ?? []).length).toBe(1)
+    expect(html).toContain('class="mmv-outline-caret" aria-hidden="true"')
   })
 
-  it('returns focus to the canvas after outline actions', () => {
-    expect(outline).toMatch(/onKeyDown=\{\(e\) => \{[\s\S]*?onFocusCanvas\(\)/)
-    expect(canvas).toMatch(/rootRef\.current\?\.focus\(\)/)
+  it('moves focus through rows and returns focus to the canvas after folding', () => {
+    const focusRow = vi.fn()
+    const down = keyEvent('ArrowDown')
+    handleOutlineKeyDown({
+      event: down,
+      row: rows[0],
+      index: 0,
+      rowCount: rows.length,
+      onSelect: vi.fn(),
+      onEdit: vi.fn(),
+      onToggle: vi.fn(),
+      onFocusCanvas: vi.fn(),
+      focusRow,
+    })
+    expect(down.preventDefault).toHaveBeenCalledOnce()
+    expect(focusRow).toHaveBeenCalledWith(1)
+
+    const onToggle = vi.fn()
+    const onFocusCanvas = vi.fn()
+    const right = keyEvent('ArrowRight')
+    handleOutlineKeyDown({
+      event: right,
+      row: { ...rows[0], collapsed: true },
+      index: 0,
+      rowCount: rows.length,
+      onSelect: vi.fn(),
+      onEdit: vi.fn(),
+      onToggle,
+      onFocusCanvas,
+      focusRow: vi.fn(),
+    })
+    expect(onToggle).toHaveBeenCalledWith('root')
+    expect(onFocusCanvas).toHaveBeenCalledOnce()
+    expect(right.stopPropagation).toHaveBeenCalledOnce()
   })
 
   it('does not expose aria-selected on a presentational node card group', () => {
